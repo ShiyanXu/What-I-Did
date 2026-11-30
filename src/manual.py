@@ -9,6 +9,12 @@
   "offline": [            # 线下活动：屏幕看不到的工作（会议、外出、思考）
     {"start": "10:00", "end": "11:00", "label": "线下会议", "note": "…"}
   ],
+  "completed": [          # 人工补充/确认的已完成事项（无需起止时间）
+    {"what": "敲定接口评审方案", "deliverable": "评审结论", "project": ""}
+  ],
+  "hidden_completed": [   # 隐藏/删除的模型误判完成项（按 what 精确匹配）
+    "…"
+  ],
   "behavior_overrides": [ # 行为段改标：改模型给的 verb/label
     {"seg_id": "seg-03", "verb": "meeting", "label": "评审日报方案", "note": "…"}
   ],
@@ -30,7 +36,13 @@ def path(day: str):
 
 
 def empty() -> dict:
-    return {"offline": [], "behavior_overrides": [], "notes": ""}
+    return {
+        "offline": [],
+        "completed": [],
+        "hidden_completed": [],
+        "behavior_overrides": [],
+        "notes": "",
+    }
 
 
 def load(day: str) -> dict:
@@ -44,9 +56,13 @@ def load(day: str) -> dict:
     if not isinstance(data, dict):
         return empty()
     data.setdefault("offline", [])
+    data.setdefault("completed", [])
+    data.setdefault("hidden_completed", [])
     data.setdefault("behavior_overrides", [])
     data.setdefault("notes", "")
     data["offline"] = [o for o in data["offline"] if isinstance(o, dict) and o.get("label")]
+    data["completed"] = [c for c in data["completed"] if isinstance(c, dict) and str(c.get("what") or "").strip()]
+    data["hidden_completed"] = [str(x).strip() for x in (data.get("hidden_completed") or []) if str(x or "").strip()]
     data["behavior_overrides"] = [o for o in data["behavior_overrides"]
                                   if isinstance(o, dict) and o.get("seg_id")]
     data["notes"] = str(data["notes"] or "")[:1000]
@@ -130,6 +146,58 @@ def set_notes(day: str, notes: str) -> dict:
     return data
 
 
+def add_completed(day: str, what: str, deliverable: str = "", project: str = "") -> dict:
+    """补充一条今天已完成的事（无需填起止时间）。重复 what 时更新产出与项目标签。"""
+    text = str(what or "").strip()
+    if not text:
+        raise ValueError(t("Completed item cannot be empty"))
+    data = load(day)
+    clean = {
+        "what": text[:200],
+        "deliverable": str(deliverable or "").strip()[:200],
+        "project": str(project or "").strip()[:40],
+    }
+    # 如果之前隐藏过同一条，重新添加时解除隐藏
+    data["hidden_completed"] = [x for x in data["hidden_completed"] if x != clean["what"]]
+    for old in data["completed"]:
+        if old.get("what") == clean["what"]:
+            if clean["deliverable"]:
+                old["deliverable"] = clean["deliverable"]
+            if clean["project"]:
+                old["project"] = clean["project"]
+            save(day, data)
+            return data
+    data["completed"].append(clean)
+    save(day, data)
+    return data
+
+
+def remove_completed(day: str, what: str) -> dict:
+    """删除一条人工补充的完成项；若它是模型生成的完成项，则加入隐藏名单。"""
+    text = str(what or "").strip()
+    if not text:
+        raise ValueError(t("Completed item cannot be empty"))
+    data = load(day)
+    before = len(data["completed"])
+    data["completed"] = [c for c in data["completed"] if c.get("what") != text]
+    if len(data["completed"]) == before and text not in data["hidden_completed"]:
+        data["hidden_completed"].append(text)
+    save(day, data)
+    return data
+
+
+def hide_completed(day: str, what: str) -> dict:
+    """隐藏模型误判的完成项（重跑日报时继续生效）。"""
+    text = str(what or "").strip()
+    if not text:
+        raise ValueError(t("Completed item cannot be empty"))
+    data = load(day)
+    if text not in data["hidden_completed"]:
+        data["hidden_completed"].append(text)
+    save(day, data)
+    return data
+
+
 def apply_overrides(report_data: dict, mdata: dict) -> None:
     """把 manual.json 套用到日报数据上（report 在模型校验之后调用）。"""
     if not isinstance(report_data, dict):
@@ -148,6 +216,49 @@ def apply_overrides(report_data: dict, mdata: dict) -> None:
             it["source"] = "manual"
             it["confidence"] = "high"
 
+    # 人工补充与隐藏的完成项：用户修订永远赢
+    hidden = {str(x).strip() for x in (mdata.get("hidden_completed") or []) if str(x or "").strip()}
+    completed = [
+        c for c in (report_data.get("completed") or [])
+        if isinstance(c, dict) and str(c.get("what") or "").strip()
+        and str(c.get("what") or "").strip() not in hidden
+    ]
+    seen_what = {str(c.get("what") or "").strip() for c in completed}
+    for mc in mdata.get("completed") or []:
+        if not isinstance(mc, dict):
+            continue
+        what = str(mc.get("what") or "").strip()
+        if not what or what in hidden:
+            continue
+        entry = {
+            "what": what[:200],
+            "deliverable": str(mc.get("deliverable") or "").strip()[:200],
+            "evidence": t("Added manually"),
+            "block_ids": [],
+            "source": "manual",
+        }
+        if mc.get("project"):
+            entry["project"] = str(mc["project"]).strip()[:40]
+        if what in seen_what:
+            for existing in completed:
+                if str(existing.get("what") or "").strip() == what:
+                    if entry["deliverable"]:
+                        existing["deliverable"] = entry["deliverable"]
+                    if entry.get("project"):
+                        existing["project"] = entry["project"]
+                    existing["source"] = "manual"
+                    break
+        else:
+            completed.insert(0, entry)
+            seen_what.add(what)
+    report_data["completed"] = completed
+
+    if hidden and isinstance(report_data.get("highlights"), list):
+        report_data["highlights"] = [
+            h for h in report_data["highlights"]
+            if not (isinstance(h, dict) and str(h.get("what") or "").strip() in hidden)
+        ]
+
     offline = [o for o in (mdata.get("offline") or []) if o.get("label")]
     report_data["offline"] = offline
     # 不往 summary_md 里拼文字：模板有独立的「人工补录」小节，
@@ -157,3 +268,26 @@ def apply_overrides(report_data: dict, mdata: dict) -> None:
         prev = str(report_data.get("notes_for_human") or "").strip()
         report_data["notes_for_human"] = (prev + ("\n" if prev else "")
                                           + t("Manual note: {notes}", notes=notes))[:500]
+
+
+def rerender_day(day: str, cfg=None) -> bool:
+    """将最新 manual.json 立即套用到已落盘的日报 JSON，并重渲染 MD 与 HTML（不调模型）。"""
+    p = paths.report_json(day)
+    if not p.exists():
+        return False
+    try:
+        payload = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(payload, dict) or not isinstance(payload.get("report"), dict):
+        return False
+    if cfg is None:
+        import config as cfgmod
+
+        cfg = cfgmod.load()
+    apply_overrides(payload["report"], load(day))
+    render.write_text_atomic(p, json.dumps(payload, ensure_ascii=False, indent=2))
+    render.write_markdown(payload)
+    render.render_day(payload)
+    render.render_index(cfg)
+    return True

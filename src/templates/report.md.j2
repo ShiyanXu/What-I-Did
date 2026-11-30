@@ -18,50 +18,35 @@ tags:
 > [!summary] {{ t("One line") }}
 > {{ d.report.headline or t("(untitled)") }}
 
-**{{ t("Coverage") }}** {{ d.coverage.note or d.coverage.window }} | **{{ t("Outcomes") }}** {{ tn(rv.cards | length, "{n} item", "{n} items") }} | **{{ t("To follow up") }}** {{ tn(rv.todos | length, "{n} item", "{n} items") }} | **{{ t("Active time") }}** {{ t("{h} h", h=(d.stats.active_minutes / 60) | round(1)) }} | **{{ t("Meetings") }}** {{ t("{n} min", n=d.stats.by_category.meet | default(0) | round(0) | int) }}
-{% if rv.cards %}
-## {{ t("Outcomes today") }}
+**{{ t("Completed today") }}** {{ tn(rv.completed | length, "{n} item", "{n} items") }} | **{{ t("Carry-over") }}** {{ tn(rv.todos | length, "{n} item", "{n} items") }} | **{{ t("Coverage") }}** {{ d.coverage.note or d.coverage.window }}
+{% if rv.completed %}
+## {{ t("Completed today") }}
 
-{% for c in rv.cards %}- **{{ t("[{status}] {what}", status=c.status_label, what=c.what) }}**
-{% if c.impact %}  - {{ t("Significance: {body}", body=c.impact) }}
-{% endif %}{% if c.next %}  - {{ t("Next: {body}", body=c.next) }}
-{% endif %}{% if c.evidence %}  - {{ t("Evidence: {body}", body=c.evidence) }}
+{% for c in rv.completed %}- [x] {% if c.project %}`{{ c.project }}` {% endif %}**{{ c.what }}**{{ " — " ~ c.deliverable if c.deliverable else "" }}
+{% if c.evidence %}  - {{ t("Evidence: {body}", body=c.evidence) }}
 {% endif %}{% if c.docs %}  - {{ t("Documents:") }} {% for r in c.docs %}[{{ r.label }}]({{ r.uri }}){{ " " if not loop.last else "" }}{% endfor %}{{ "\n" }}
 {% endif %}{% endfor %}
-{% endif %}
-{% if rv.todos %}
-## {{ t("Open items & blockers") }}
+{% else %}
+## {{ t("Completed today") }}
 
-{% for item in rv.todos %}- **{{ {'waiting': t("Waiting on others"), 'blocked': t("Blocked"), 'todo': t("To do")}.get(item.kind, t("To do")) }}** {{ item.item }}{{ " — " ~ item.why if item.why else "" }}
+- {{ t("No completed items recorded yet.") }}
+{% endif %}
+{% if rv.todos or rv.tomorrow_extra %}
+## {{ t("Carry-over") }}
+
+{% for item in rv.todos %}- [ ] **{{ {'waiting': t("Waiting on others"), 'blocked': t("Blocked"), 'todo': t("To do")}.get(item.kind, t("To do")) }}** {{ item.item }}{{ " — " ~ item.why if item.why else "" }}
+{% endfor %}{% for it in rv.tomorrow_extra %}- [ ] {{ it.item }}{{ " (" ~ it.when ~ ")" if it.when else "" }}{{ " — " ~ it.why if it.why else "" }}
 {% endfor %}
 {% endif %}
-{% if rv.tasks %}
-## {{ t("Main threads") }}
+{% if d.report.offline %}
+## {{ t("Manual entries") }}
 
-> [!info] {{ t("{segments} merged by thread into {n} threads", segments=tn(rv.task_notes.segments, "{n} work segment", "{n} work segments"), n=rv.task_notes.tasks) }}
-{% if rv.task_notes.merged %}> {{ tn(rv.task_notes.merged, "{n} short switch was folded into its thread.", "{n} short switches were folded into their threads.") }}
-{% endif %}
-| {{ t("Time") }} | {{ t("Duration") }} | {{ t("What was happening") }} | {{ t("Outcome") }} |
-|---|---|---|---|
-{% for task in rv.tasks %}| {{ task.start }}–{{ task.end }} | {{ t("{n} min", n=task.minutes) }} | **{{ task.label }}**{{ " · " ~ task.detail if task.detail else "" }} | {{ task.outcome or "—" }} |
-{% endfor %}
-{% endif %}
-## {{ t("Time split") }}
+> [!note] {{ t("Work the screen cannot see") }}
+> {{ t("Entered by hand below; not part of screen activity stats.") }}
 
-{% for key, minutes in d.stats.by_category.items() %}- {{ cat_label.get(key, key) }} {{ t("{n} min", n=minutes) }}
-{% endfor %}
-{% if d.stats.rhythm and d.stats.rhythm.longest_focus_min %}- {{ t("Longest focus {n} min ({at}), {k} interruptions, {pct}% fragmented", n=d.stats.rhythm.longest_focus_min, at=d.stats.rhythm.longest_focus_at, k=d.stats.rhythm.interruptions, pct=(d.stats.rhythm.fragmented_ratio * 100) | round(0) | int) }}
-{% endif %}
-{% if d.report.insight %}
-## {{ t("Additional observations") }}
-
-{% for it in d.report.insight %}- **{{ it.observation }}**{{ " · " ~ t("Basis: {body}", body=it.evidence) if it.evidence else "" }}{{ " · " ~ t("Next time: {body}", body=it.action) if it.action else "" }}
-{% endfor %}
-{% endif %}
-{% if d.report.friction %}
-## {{ t("Blockers & cost") }}
-
-{% for it in d.report.friction %}- **{{ it.what }}**{{ " · " ~ t("Cause: {body}", body=it.cause) if it.cause else "" }}{{ " · " ~ t("Cost: {body}", body=it.cost) if it.cost else "" }}{{ " · " ~ t("Handling: {body}", body=it.fix) if it.fix else "" }}
+| {{ t("Time") }} | {{ t("Item") }} | {{ t("Note") }} |
+|---|---|---|
+{% for o in d.report.offline %}| {{ o.start }}–{{ o.end }} | **{{ o.label }}** | {{ o.note or "—" }} |
 {% endfor %}
 {% endif %}
 {% if d.report.decisions %}
@@ -76,45 +61,42 @@ tags:
 {% for it in d.report.learnings %}- {{ it.what }}
 {% endfor %}
 {% endif %}
-{% if rv.tomorrow_extra %}
-## {{ t("Tomorrow") }}
+{% if rv.tasks %}
+## {{ t("Appendix A · Process timeline") }}
 
-{% for it in rv.tomorrow_extra %}- [ ] {{ it.item }}{{ " (" ~ it.when ~ ")" if it.when else "" }}{{ " — " ~ it.why if it.why else "" }}
-{% endfor %}
-{% endif %}
-{% if d.report.offline %}
-## {{ t("Manual entries") }}
-
-> [!note] {{ t("Work the screen cannot see") }}
-> {{ t("Entered by hand below; not part of screen activity stats.") }}
-
-| {{ t("Time") }} | {{ t("Item") }} | {{ t("Note") }} |
-|---|---|---|
-{% for o in d.report.offline %}| {{ o.start }}–{{ o.end }} | **{{ o.label }}** | {{ o.note or "—" }} |
-{% endfor %}
-{% endif %}
-{% if d.report.behaviors %}
-## {{ t("Appendix A · Work segments") }}
-
-| {{ t("Time") }} | {{ t("Duration") }} | {{ t("Activity") }} | {{ t("Details") }} |
+| {{ t("Time") }} | {{ t("Duration") }} | {{ t("What was happening") }} | {{ t("Outcome") }} |
 |---|---|---|---|
-{% for it in d.report.behaviors %}| {{ it.start }}–{{ it.end }} | {{ t("{n} min", n=it.minutes) }} | **{{ it.label }}**{{ " ?" if it.confidence == "low" else "" }} | {{ it.detail or "—" }} |
+{% for task in rv.tasks %}| {{ task.start }}–{{ task.end }} | {{ t("{n} min", n=task.minutes) }} | **{{ task.label }}**{{ " · " ~ task.detail if task.detail else "" }} | {{ task.outcome or "—" }} |
+{% endfor %}
+{% endif %}
+## {{ t("Appendix B · Time split & friction") }}
+
+{% for key, minutes in d.stats.by_category.items() %}- {{ cat_label.get(key, key) }} {{ t("{n} min", n=minutes) }}
+{% endfor %}
+{% if d.stats.rhythm and d.stats.rhythm.longest_focus_min %}- {{ t("Longest focus {n} min ({at}), {k} interruptions, {pct}% fragmented", n=d.stats.rhythm.longest_focus_min, at=d.stats.rhythm.longest_focus_at, k=d.stats.rhythm.interruptions, pct=(d.stats.rhythm.fragmented_ratio * 100) | round(0) | int) }}
+{% endif %}
+{% if d.report.friction %}
+{% for it in d.report.friction %}- **{{ it.what }}**{{ " · " ~ t("Cause: {body}", body=it.cause) if it.cause else "" }}{{ " · " ~ t("Cost: {body}", body=it.cost) if it.cost else "" }}{{ " · " ~ t("Handling: {body}", body=it.fix) if it.fix else "" }}
+{% endfor %}
+{% endif %}
+{% if d.report.insight %}
+{% for it in d.report.insight %}- **{{ it.observation }}**{{ " · " ~ t("Basis: {body}", body=it.evidence) if it.evidence else "" }}{{ " · " ~ t("Next time: {body}", body=it.action) if it.action else "" }}
 {% endfor %}
 {% endif %}
 {% if d.refs %}
-## {{ t("Appendix B · Related documents") }}
+## {{ t("Appendix C · Related documents") }}
 
 {% for r in d.refs %}- [{{ r.label }}]({{ r.uri }}){{ " " ~ t("(not clickable yet)") if not r.clickable else "" }}
 {% endfor %}
 {% endif %}
 {% if d.gaps %}
-## {{ t("Appendix C · Data gaps") }}
+## {{ t("Appendix D · Data gaps") }}
 
 > [!warning] {{ t("Spans with no capture inside the whole window (night and normal breaks included; not counted in the durations above):") }}
 > {% for g in d.gaps %}{{ g.start }}–{{ g.end }} ({{ t("{n} min", n=g.minutes) }}){% if not loop.last %}{{ t(", ") }}{% endif %}{% endfor %}{{ t(".") }}
 {% endif %}
 {% if d.report.opening_md or d.report.summary_md %}
-## {{ t("Appendix D · Narrative") }}
+## {{ t("Appendix E · Narrative") }}
 
 {% if d.report.opening_md %}{{ d.report.opening_md }}
 

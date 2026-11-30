@@ -123,6 +123,52 @@ def main() -> int:
     check("b-2026" not in md, "分享版不含 block_id")
     check("seg-" not in md, "分享版不含 seg_id")
 
+    # 完成清单优先 + 人工完成项 + 项目归类 + 精简复制 + 本地信号（F-01~F-10）
+    import render as render_mod
+    import signals as signals_mod
+    import tempfile
+
+    manual.add_completed(DAY, "完成接口评审并定稿", "API-v2.md", "Alpha")
+    manual.add_completed(DAY, "完成接口评审并定稿", "API-v2.md", "Alpha")
+    check(len(manual.load(DAY)["completed"]) == 1, "重复完成项不叠加")
+    rdata = {"completed": [{"what": "模型误判项", "deliverable": "", "evidence": "", "block_ids": []}]}
+    manual.hide_completed(DAY, "模型误判项")
+    manual.apply_overrides(rdata, manual.load(DAY))
+    check(len(rdata["completed"]) == 1 and rdata["completed"][0]["what"] == "完成接口评审并定稿",
+          "人工完成项生效且误判项被隐藏")
+
+    brief = render_mod.done_brief_md({"day": DAY, "report": rdata, "blocks": [], "refs": []})
+    check("完成接口评审并定稿" in brief and "Alpha" in brief, "精简完成清单含项目标签与产出")
+
+    # 本地信号默认关闭，开启后扫描白名单目录并脱敏
+    check(signals_mod.collect(DAY, cfg) == [], "signals 默认关闭返回空")
+    with tempfile.TemporaryDirectory(prefix="wid-sig-") as td:
+        f = Path(td) / "design-sk-1234567890abcdef1234.md"
+        f.write_text("ok", encoding="utf-8")
+        scfg = cfgmod.Config(cfgmod._deep_merge(cfg.data, {
+            "signals": {"enabled": True, "watch_dirs": [td], "git_repos": [], "max_items": 10}
+        }))
+        import timeutil as tu
+        now = tu.now()
+        got_sig = signals_mod.collect(DAY, scfg, now - __import__("datetime").timedelta(hours=1),
+                                      now + __import__("datetime").timedelta(hours=1))
+        check(len(got_sig) == 1 and "sk-1234567890" not in got_sig[0]["label"],
+              "signals 扫描白名单目录并脱敏密钥")
+
+    # 项目规则自动归类 + 周完成汇总
+    pcfg = cfgmod.Config(cfgmod._deep_merge(cfg.data, {
+        "projects": {"rules": [{"name": "What-IDid", "keywords": ["validate", "日报"]}]}
+    }))
+    tagged = render_mod.completed_items(
+        {"day": DAY, "report": {"completed": [{"what": "修复日报校验逻辑", "deliverable": "validate.py"}]},
+         "blocks": [], "refs": []},
+        cfg=pcfg,
+    )
+    check(len(tagged) == 1 and tagged[0]["project"] == "What-IDid", "项目规则自动打标")
+    w_done = weekly.collect("2026-10-16", DAY, pcfg)
+    check(isinstance(w_done.get("completed"), list) and "Completed this week" in weekly.brief_md(w_done),
+          "周完成汇总输出精简清单")
+
     failed = [f"{k}: {v}" for k, v in results if v != "ok"]
     print(f"共 {len(results)} 项，失败 {len(failed)} 项")
     for key, val in results:

@@ -99,7 +99,7 @@ OpenAI SDK（一个 POST）、Flask（静态 HTML）。
 ## D-15 Harness 复用单一事实源，先做单循环（2026-11-05）
 **决策**：以 `AGENTS.md` + `PROGRESS.md` + `agents/decisions.md` 为既有入口、进度和决策事实源，新增
 `feature_list.json` 管机器可读范围，`scripts/harness.py` 独占功能状态转移；trace 只写本机 `state/harness/`。
-当前只实现可靠单循环与 `graph.md` 蓝图，不引入自动 loop、并行 agent、OpenTelemetry SDK 或图引擎。
+当前只实现可靠单循环与 `agents/harness/graph.md` 蓝图，不引入自动 loop、并行 agent、OpenTelemetry SDK 或图引擎。
 **原因**：课程模板的 `claude-progress.md` / `CLAUDE.md` 与现有文件职责相同，再建一套会漂移；手工改
 `passing` 又无法防止提前宣告完成。本项目多数改动是线性单功能流程，图化的协调与审阅成本大于收益。
 **否决**：复制整套模板而不映射现有文件；agent 自行写通过状态；默认启用无限循环；为“可观测”新增
@@ -107,7 +107,7 @@ OTel 依赖；为了形式完整引入 LangGraph。
 **约束**：WIP=1、依赖全通过才可启动、验证全成功才可 passing、passing 不可逆；失败保留在 trace 而不写成
 通过证据。`blocked` 只能经 `resume` 恢复，且恢复要重过同一套 WIP 与依赖门控；`verification_commands`
 一旦疑似含凭据（`sk-…`、`api_key=…`、Bearer token）静态校验直接拒绝——清单会提交，argv 还会进 trace。
-trace 不含配置、密钥、截图或 OCR；本机仍不自动 commit/push/tag。只有 `graph.md` 的五项判据
+trace 不含配置、密钥、截图或 OCR；本机仍不自动 commit/push/tag。只有 `agents/harness/graph.md` 的五项判据
 至少三项真实出现时，才重新评估图化。
 
 ## D-16 自测脚本自己守住隔离边界（2026-11-05）

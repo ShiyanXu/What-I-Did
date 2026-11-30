@@ -72,8 +72,8 @@ $PY wid.py report --date 2026-11-04 --no-open # 重出某天（会调模型）
 **上班（新会话第一件事）**：读 `PROGRESS.md` → `git status --short`、`git log --oneline -3` 看最近改动 →
 按 `agents/harness.md` 运行 `init.sh` 与 `harness.py status`，从功能清单接续，不凭聊天记录猜。
 
-**下班（会话结束前）**：逐项过 `clean-state-checklist.md` → 更新 `PROGRESS.md` 五段与必要的
-`session-handoff.md` → 自测全绿 → 清掉临时文件与调试残留 →
+**下班（会话结束前）**：逐项过 `agents/harness/clean-state-checklist.md` → 更新 `PROGRESS.md` 五段与必要的
+`agents/harness/session-handoff.md` → 自测全绿 → 清掉临时文件与调试残留 →
 需要交付的改动转到提交侧（本机是转载成 `W:` 上的 `.new`）→ **不自行 commit**，把 `mv` / commit / push
 的清单写清楚交给能提交的人。
 
@@ -82,11 +82,12 @@ $PY wid.py report --date 2026-11-04 --no-open # 重出某天（会调模型）
 | 文件 | 什么时候读 |
 |---|---|
 | `PROGRESS.md` | 每次会话开始、结束时 |
+| `agents/backlog.md` | 查看待确认的产品功能提案、竞品对比与结构优化清单 |
 | `agents/harness.md` | 初始化、选功能、改功能状态、留验证证据或交接前 |
-| `sprint-contract.md` | 开工前定这一轮的范围、排除项和停止条件；范围变了先改它 |
-| `clean-state-checklist.md` / `session-handoff.md` | 收尾自检；长会话交接前 |
-| `evaluator-rubric.md` / `quality-document.md` | 独立评审打分；重要会话后调质量评级 |
-| `graph.md` | 想引入自动循环、并行或步骤恢复之前 |
+| `agents/harness/sprint-contract.md` | 开工前定这一轮的范围、排除项和停止条件；范围变了先改它 |
+| `agents/harness/clean-state-checklist.md` / `agents/harness/session-handoff.md` | 收尾自检；长会话交接前 |
+| `agents/harness/evaluator-rubric.md` / `agents/harness/quality-document.md` | 独立评审打分；重要会话后调质量评级 |
+| `agents/harness/graph.md` | 想引入自动循环、并行或步骤恢复之前 |
 | `agents/architecture.md` | 要改数据流、加模块、动 block/segment/refs 结构时 |
 | `agents/layout.md` | 找某个文件在哪、判断一条路径是否属于仓库、共享盘上文件长期显示 `M` 时 |
 | `agents/conventions.md` | 写新代码、动 i18n、加配置项、改模板时 |
@@ -94,5 +95,5 @@ $PY wid.py report --date 2026-11-04 --no-open # 重出某天（会调模型）
 | `agents/environment.md` | 跑不起来、OCR 不工作、计划任务/路径/代理出问题时 |
 | `agents/workflow.md` | 要发布、要转载到 `W:`、要打 zip、要升版本时 |
 | `agents/decisions.md` | 想推翻某个设计（锁、分段、证据档位、文件名策略）之前 |
-| `agents/requirements/wid-req-2026-11-001.md` | 想知道来源链接/知识卡当初为什么这么做（R2 已取消、R1 待移除，见 D-19）；与现状冲突时以 `PROGRESS.md` 的「需求交付状态」为准 |
+| `agents/requirements/wid-req-2026-11-001.md` | 想知道来源链接/知识卡当初为什么这么做（R1/R2 均已移出产品，见 D-19）；与现状冲突时以 `PROGRESS.md` 的「需求交付状态」为准 |
 

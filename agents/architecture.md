@@ -65,8 +65,8 @@
 `export_safe.py`（对外分享版）。
 
 ### 界面
-`gui.py`（tkinter 四页：概览/日报/设置/诊断）、`tray.py`（ctypes 调 `Shell_NotifyIcon`）、
-`control.py`（启停采集）、`status.py`、`doctor.py`、`autostart.py`（注册两条计划任务：采集 + 出报）。
+`src/gui/`（模块化 tkinter 包：`theme` / `widgets` / `page_dash` / `page_reports` / `page_settings` / `page_diag` / `app`，对外保持 `import gui` 兼容）、`tray.py`（ctypes 调 `Shell_NotifyIcon`）、
+`control.py`（启停采集）、`status.py`、`doctor.py`、`autostart.py`（注册两条计划任务：采集 + 出报）、`cli.py`（CLI 子命令处理器，由 `wid.py` 委托调用）、`signals.py`（可选本地完成信号）。
 `i18n.py` + `i18n_zh_cn.py`：英文是源语言，中文是词条表。
 
 ## 三、一天的数据流

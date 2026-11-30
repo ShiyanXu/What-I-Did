@@ -105,7 +105,6 @@ WhatIDid-Report 任务 → tick.run() → tick.pending(cfg, now, days) → 逐�
 | | `vision.py` | dHash、网格指纹、分类、降采样、原子写 |
 | | `ocr.py` | 引擎选择与降级、队列、配额、看门狗、恢复探测 |
 | 加工 | `blocks.py` | 事件 → 活动块，稳定 ID，统计 |
-| | `browse.py` | 出报时读本机 Chrome/Edge 历史，把访问匹配到网页块（历史 → 地址栏 → 仅域名） |
 | | `behavior.py` | 活动块 → 行为段；动词词表是唯一来源 |
 | | `digest.py` | 压缩进预算；提示词 |
 | | `refs/` | 引用抽取、解析、去重、缓存 |

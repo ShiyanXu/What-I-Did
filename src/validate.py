@@ -17,7 +17,8 @@ _TIME = re.compile(r"^\d{1,2}:\d{2}$")
 
 _LIST_FIELDS = ["timeline", "accomplishments", "in_progress", "blockers", "decisions",
                 "learnings", "tomorrow", "time_breakdown", "apps", "entities", "references",
-                "behaviors", "highlights", "followups", "friction", "insight"]
+                "behaviors", "highlights", "followups", "friction", "insight",
+                "completed", "carryover"]
 
 
 def _as_list(v) -> list:
@@ -61,8 +62,6 @@ def validate_report(data: dict, block_ids: set[str], ref_ids: set[str],
     out["opening_md"] = str(data.get("opening_md") or "").strip()[:900]
 
     summary = str(data.get("summary_md") or "").strip()
-    if not summary:
-        issues.append(t("summary_md is empty"))
     out["summary_md"] = summary
 
     dropped_ids = 0
@@ -88,7 +87,25 @@ def validate_report(data: dict, block_ids: set[str], ref_ids: set[str],
     else:
         out["behaviors"] = [it for it in raw_beh if isinstance(it, dict)]
 
-    # ---- 成果（兼容旧字段 accomplishments）
+    # ---- 今日已完成（新核心字段：结果优先）
+    completed = []
+    for it in _as_list(data.get("completed")):
+        if not isinstance(it, dict):
+            continue
+        what = str(it.get("what") or "").strip()
+        if not what:
+            continue
+        bids, d = _filter_ids(it.get("block_ids"), block_ids)
+        dropped_ids += d
+        completed.append({
+            "what": what[:200],
+            "deliverable": str(it.get("deliverable") or "")[:200],
+            "evidence": str(it.get("evidence") or "")[:240],
+            "block_ids": bids,
+            "source": str(it.get("source") or "model")[:32],
+        })
+
+    # ---- 成果（兼容旧字段 accomplishments；若模型只填了 completed 也同步镜像）
     highlights = []
     for it in _as_list(data.get("highlights")):
         if not isinstance(it, dict):
@@ -129,9 +146,51 @@ def validate_report(data: dict, block_ids: set[str], ref_ids: set[str],
                 "next": str(it.get("next") or "")[:200],
                 "block_ids": _filter_ids(it.get("block_ids"), block_ids)[0],
             })
+    if not completed and highlights:
+        for h in highlights:
+            if h.get("status") == "done":
+                completed.append({
+                    "what": h["what"],
+                    "deliverable": h.get("impact") or "",
+                    "evidence": h.get("evidence") or "",
+                    "block_ids": list(h.get("block_ids") or []),
+                    "source": "model",
+                })
+    elif completed and not highlights:
+        for c in completed:
+            highlights.append({
+                "what": c["what"],
+                "evidence": c.get("evidence") or "",
+                "impact": c.get("deliverable") or "",
+                "status": "done",
+                "next": "",
+                "block_ids": list(c.get("block_ids") or []),
+            })
+    out["completed"] = completed
     out["highlights"] = highlights
 
-    # ---- 待办与卡点：首屏第二块内容，只留"还需要动"的事
+    # ---- 未完待续（carryover）与待办（followups）双向兼容
+    carryover = []
+    for it in _as_list(data.get("carryover")):
+        if not isinstance(it, dict):
+            continue
+        item = str(it.get("item") or "").strip()
+        if not item:
+            continue
+        kind = str(it.get("kind") or "").strip().lower()
+        if kind not in ("waiting", "blocked", "todo"):
+            st = behavior_mod.outcome_status(it.get("status"), item, it.get("why"))
+            kind = {"waiting": "waiting", "blocked": "blocked", "unresolved": "blocked"}.get(st, "todo")
+        bids, d = _filter_ids(it.get("block_ids"), block_ids)
+        dropped_ids += d
+        carryover.append({
+            "item": item[:200],
+            "kind": kind,
+            "why": str(it.get("why") or it.get("basis") or "")[:200],
+            "block_ids": bids,
+        })
+
+    # ---- 待办与卡点：只留"还需要动"的事
     followups = []
     for it in _as_list(data.get("followups")):
         if not isinstance(it, dict):
@@ -151,7 +210,15 @@ def validate_report(data: dict, block_ids: set[str], ref_ids: set[str],
             "why": str(it.get("why") or it.get("basis") or "")[:200],
             "block_ids": bids,
         })
+    if not carryover and followups:
+        carryover = [dict(x) for x in followups]
+    elif carryover and not followups:
+        followups = [dict(x) for x in carryover]
+    out["carryover"] = carryover
     out["followups"] = followups
+
+    if not summary and not completed and not highlights:
+        issues.append(t("summary_md is empty"))
 
     # ---- 卡点（带代价）
     friction = []

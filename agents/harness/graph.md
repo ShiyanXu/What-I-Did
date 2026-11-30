@@ -46,7 +46,7 @@ init → select → implement → verify → handoff
 | `PROGRESS.md` | 当前会话 | 会话结束整体更新；并行会话不得共写 |
 | `agents/decisions.md` | 当前会话 | 新决策追加；修改旧决策必须写明替代关系 |
 | `state/harness/*.jsonl` | 当前 trace | 只追加；每次运行独立 trace_id |
-| `session-handoff.md` | 当前长会话 | 最新交接整体替换，历史进度仍在 PROGRESS/git |
+| `agents/harness/session-handoff.md` | 当前长会话 | 最新交接整体替换，历史进度仍在 PROGRESS/git |
 
 当前禁止并行写共享状态，因此不需要复杂 reducer。未来若引入并行，必须先定义字段级覆盖/追加/求和规则和冲突处理。
 

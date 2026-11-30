@@ -14,14 +14,11 @@
 ├── scripts/               ← harness、build_dist、check_privacy、check_boundaries、dev_fixture…
 ├── feature_list.json      ← 机器可读功能状态；只能由 scripts/harness.py 改状态
 ├── init.sh                ← 依赖 + 完整检查 + 标准启动入口
-├── sprint-contract.md     ← 冲刺目标、范围、验证标准、排除项与停止条件
-├── clean-state-checklist.md   ← 收尾逐项自检
-├── session-handoff.md     ← 长会话交接（短会话写 PROGRESS.md 即可）
-├── evaluator-rubric.md    ← 独立验收评分表
-├── quality-document.md    ← 各区域质量快照（变强还是变弱）
-├── graph.md               ← 单循环路由蓝图与图化升级判据
-├── docs/                  ← 面向使用者的双语文档（会打进发布包）
+├── docs/                  ← 面向使用者的双语文档（含 README.md 导航入口，会打进发布包）
 ├── agents/                ← 本目录：给 agent 看的工程文档（不打包）
+│   ├── backlog.md         ← 产品功能提案、竞品对比与结构优化清单
+│   ├── harness/           ← Harness 流程文档（sprint-contract / clean-state-checklist / session-handoff / evaluator-rubric / quality-document / graph）
+│   ├── history/           ← 已发布版本的详细历史归档（v1.0-v1.4.md）
 │   └── requirements/      ← 需求原文归档（逐字保留，只读；改口径写 PROGRESS.md 与 decisions.md）
 ├── requirements.txt       ← 运行与构建依赖的版本基线
 ├── config.default.yaml    ← 配置模板（入库）；config.yaml 是本机实际配置（不入库）

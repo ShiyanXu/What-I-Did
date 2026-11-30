@@ -19,6 +19,7 @@ ui:
   # 界面语言：en（默认）/ zh-CN / auto（跟随系统）
   # 只影响界面与日报的标题、标签；日报正文跟随模型输出的语言
   language: en
+  notify_on_report: true    # 日报生成后通过托盘气泡轻提示今日完成数
 
 capture:
   interval_sec: 20          # 采样间隔（秒）
@@ -144,3 +145,13 @@ url:
 
 share:
   keep_query: false         # 分享版默认去掉查询串
+
+signals:                    # 本地确定性完成信号（可选，默认关闭，只读不外传原文）
+  enabled: false
+  git_repos: []             # 本地 Git 仓库路径列表，出报时读取当天提交标题作为 A 档证据
+  git_author: ""            # 可选：按 git log --author 过滤本人提交
+  watch_dirs: []            # 本地工作目录列表，出报时读取当天修改/新增的文件名
+  max_items: 25
+
+projects:                   # 轻量本地项目归类规则（关键词命中自动打项目标签）
+  rules: []                 # 例：[{name: "What-IDid", keywords: ["what-i-did", "wid.py"]}]

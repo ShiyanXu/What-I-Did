@@ -11,12 +11,12 @@
 | `feature_list.json` | 该做什么、依赖什么、当前状态、完成证据 | 状态只能由 `scripts/harness.py` 改 |
 | `PROGRESS.md` | 项目整体进度、已知问题、下一步 | 每次会话结束更新；不写当前 HEAD |
 | `agents/decisions.md` | 为什么这样设计、否决过什么 | 新决策或推翻旧决策时更新 |
-| `session-handoff.md` | 最近一次长会话具体交了什么 | 长会话结束更新；短会话可只更新 PROGRESS |
-| `quality-document.md` | 各产品区域是在变强还是变弱 | 重要会话、基准对比或清理后更新 |
-| `sprint-contract.md` | 这一轮做什么、不做什么、什么算完成 | 每轮开工前写定，范围变了先改它 |
-| `clean-state-checklist.md` | 收尾还差哪几项 | 每次下班逐项过 |
-| `evaluator-rubric.md` | 独立评审按什么打分、什么算 Block | 评审前读，结论写回评审记录 |
-| `graph.md` | 当前流程的显式路由，以及何时才值得图化 | 流程或判据变化时更新 |
+| `agents/harness/session-handoff.md` | 最近一次长会话具体交了什么 | 长会话结束更新；短会话可只更新 PROGRESS |
+| `agents/harness/quality-document.md` | 各产品区域是在变强还是变弱 | 重要会话、基准对比或清理后更新 |
+| `agents/harness/sprint-contract.md` | 这一轮做什么、不做什么、什么算完成 | 每轮开工前写定，范围变了先改它 |
+| `agents/harness/clean-state-checklist.md` | 收尾还差哪几项 | 每次下班逐项过 |
+| `agents/harness/evaluator-rubric.md` | 独立评审按什么打分、什么算 Block | 评审前读，结论写回评审记录 |
+| `agents/harness/graph.md` | 当前流程的显式路由，以及何时才值得图化 | 流程或判据变化时更新 |
 | `state/harness/` | 完整命令输出与运行轨迹 | 自动写入，本机保留，git 忽略 |
 
 课程模板里的 `claude-progress.md` 在本仓库由 `PROGRESS.md` 承担，`AGENTS.md` 同时服务 Codex 与 Claude Code；不要另建两份会漂移的进度或指令。
@@ -63,7 +63,7 @@ $PY scripts/harness.py status
 
 跨组件、GUI、打包或真实语义改动还要按 `agents/verification.md` 加跑对应测试。单元测试全绿、文件已生成或 agent 自述完成，都不能替代适用的端到端路径。
 
-完成前由未参与实现的人或独立 agent 按 `evaluator-rubric.md` 复验；评审必须实际运行命令、查看 diff 与 trace，不能沿用实现者总结。
+完成前由未参与实现的人或独立 agent 按 `agents/harness/evaluator-rubric.md` 复验；评审必须实际运行命令、查看 diff 与 trace，不能沿用实现者总结。
 
 ## 五、可观测性与隐私
 
@@ -75,13 +75,13 @@ $PY scripts/harness.py status
 
 ## 六、下班：干净状态与交接
 
-1. 逐项过 `clean-state-checklist.md`，清理本次临时文件后再跑必要验证。
+1. 逐项过 `agents/harness/clean-state-checklist.md`，清理本次临时文件后再跑必要验证。
 2. 更新 `feature_list.json`（通过命令）、`PROGRESS.md` 和必要的 `agents/decisions.md`。
-3. 长会话更新 `session-handoff.md`，重要会话更新 `quality-document.md`。
+3. 长会话更新 `agents/harness/session-handoff.md`，重要会话更新 `agents/harness/quality-document.md`。
 4. 本机 `dev/` 永不 commit/push/tag；按既有流程转交提交侧。已提交也不等于已交接。
 
 ## 七、Loop 与 Graph 的边界
 
 当前只提供可靠单循环，不安装自动守护循环或图引擎。自动化前必须有：明确目标、独立验证、机器可检查的停止条件、最大轮次/预算、失败回滚或人工升级规则。并行任务必须隔离工作区，数量不得超过人的审阅带宽。
 
-`graph.md` 是当前流程的显式蓝图和升级判据，不代表已引入 LangGraph 等依赖。只有分支、回退、并行、checkpoint 恢复等需求中至少三项真实出现时，才考虑图化。
+`agents/harness/graph.md` 是当前流程的显式蓝图和升级判据，不代表已引入 LangGraph 等依赖。只有分支、回退、并行、checkpoint 恢复等需求中至少三项真实出现时，才考虑图化。

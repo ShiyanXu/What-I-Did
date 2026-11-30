@@ -156,9 +156,17 @@ def _scan_ocr(day: str, keywords: list[str], hits: list[dict]) -> int:
 
 
 def _report_blobs(data: dict) -> list[tuple[str, str]]:
-    """把日报里可检索的正文摊成 (字段名, 文本)。缺字段按空处理。"""
+    """把日报里可检索的正文摊成 (字段名, 文本)；优先检索已完成事项。"""
     rep = data.get("report") or {}
     out: list[tuple[str, str]] = []
+    for key, label in (("completed", t("Completed today")), ("carryover", t("Carry-over"))):
+        for it in rep.get(key) or []:
+            if isinstance(it, dict):
+                text = " ".join(str(v) for v in it.values() if isinstance(v, (str, int, float)))
+            else:
+                text = str(it)
+            if text:
+                out.append((label, text))
     for key, label in (("headline", t("Headline")), ("opening_md", t("Opening")),
                        ("summary_md", t("Process")), ("notes_for_human", t("Notes"))):
         val = rep.get(key)

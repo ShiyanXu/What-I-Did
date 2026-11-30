@@ -15,6 +15,7 @@ import json
 from datetime import timedelta
 
 import paths
+import render as render_mod
 import timeutil
 
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -102,6 +103,8 @@ def collect(start: str, end: str, cfg=None) -> dict:
     total_blocks = 0
     by_category: dict[str, float] = {}
     by_app: dict[str, float] = {}
+    completed: list[dict] = []
+    seen_done: set[str] = set()
     highlights: list[str] = []
     friction: list[str] = []
     pending: list[str] = []
@@ -112,7 +115,7 @@ def collect(start: str, end: str, cfg=None) -> dict:
         if data is None:
             has_events = paths.events_path(day).exists() and paths.events_path(day).stat().st_size > 40
             rows.append({"day": day, "status": "missing", "active_minutes": 0,
-                         "block_count": 0,
+                         "block_count": 0, "done_count": 0,
                          "headline": t("Captured, but no report yet") if has_events else t("No records")})
             if has_events:
                 missing.append(day)
@@ -120,7 +123,7 @@ def collect(start: str, end: str, cfg=None) -> dict:
         if data.get("_broken"):
             broken.append(day)
             rows.append({"day": day, "status": "broken", "active_minutes": 0,
-                         "block_count": 0, "headline": t("Report file is corrupted")})
+                         "block_count": 0, "done_count": 0, "headline": t("Report file is corrupted")})
             continue
 
         rep = data.get("report") or {}
@@ -136,9 +139,23 @@ def collect(start: str, end: str, cfg=None) -> dict:
         for key, val in (stats.get("by_app") or {}).items():
             by_app[key] = by_app.get(key, 0.0) + float(val or 0)
 
+        day_done = render_mod.completed_items(data, cfg=cfg)
+        for item in day_done:
+            key = item["what"][:40]
+            if key in seen_done:
+                continue
+            seen_done.add(key)
+            completed.append({
+                "day": day,
+                "what": item["what"],
+                "deliverable": item.get("deliverable") or "",
+                "project": item.get("project") or "",
+            })
+
         highlights.extend(_texts(rep.get("highlights")))
         friction.extend(_texts(rep.get("friction")))
-        pending.extend(_texts(rep.get("in_progress") or rep.get("blockers")))
+        pending.extend(_texts(rep.get("carryover") or rep.get("followups")
+                              or rep.get("in_progress") or rep.get("blockers"), key="item"))
         tomorrow.extend(_texts(rep.get("tomorrow"), key="item"))
 
         rows.append({
@@ -146,6 +163,7 @@ def collect(start: str, end: str, cfg=None) -> dict:
             "status": status or "unknown",
             "active_minutes": minutes,
             "block_count": int(stats.get("block_count") or 0),
+            "done_count": len(day_done),
             "headline": str(rep.get("headline") or "").strip(),
             "revision": int(data.get("revision") or 1),
         })
@@ -164,11 +182,43 @@ def collect(start: str, end: str, cfg=None) -> dict:
         "total_blocks": total_blocks,
         "by_category": dict(sorted(by_category.items(), key=lambda x: -x[1])),
         "by_app": dict(sorted(by_app.items(), key=lambda x: -x[1])[:10]),
+        "completed": completed[:_MAX_ITEMS],
         "highlights": _dedupe(highlights),
         "friction": _dedupe(friction),
         "pending": _dedupe(pending),
         "tomorrow": _dedupe(tomorrow),
     }
+
+
+def brief_md(data: dict) -> str:
+    """精简周完成清单（用于一键复制发周报）。"""
+    start, end = data["start"], data["end"]
+    done = data.get("completed") or []
+    lines = [f"## {start} – {end} · {t('Completed this week')}"]
+    if done:
+        has_proj = any(it.get("project") for it in done)
+        if has_proj:
+            groups: dict[str, list[dict]] = {}
+            for it in done:
+                groups.setdefault(it.get("project") or t("Other"), []).append(it)
+            for proj, items in groups.items():
+                lines.append("")
+                lines.append(f"### {proj}")
+                for it in items:
+                    tail = f" — {it['deliverable']}" if it.get("deliverable") else ""
+                    lines.append(f"- ({it['day'][5:]}) {it['what']}{tail}")
+        else:
+            for it in done:
+                tail = f" — {it['deliverable']}" if it.get("deliverable") else ""
+                lines.append(f"- ({it['day'][5:]}) {it['what']}{tail}")
+    else:
+        lines.append(f"- {t('No completed items recorded yet.')}")
+    if data.get("pending"):
+        lines.append("")
+        lines.append(f"### {t('Carry-over')}")
+        for p in data["pending"][:10]:
+            lines.append(f"- {p}")
+    return "\n".join(lines).strip() + "\n"
 
 
 def _hm(minutes: float) -> str:
@@ -178,20 +228,70 @@ def _hm(minutes: float) -> str:
 
 
 def render_md(data: dict, cat_label: dict | None = None) -> str:
-    """渲染成 Markdown。统计口径与日报一致：都按"有效活动"。"""
+    """渲染成 Markdown：以「本周已完成清单」为主体，耗时统计退居末尾参考。"""
     labels = cat_label or {}
     start, end = data["start"], data["end"]
+    done = data.get("completed") or []
     lines = [t("# {start} – {end} weekly summary", start=start, end=end), ""]
 
-    # ---- 概览
-    lines.append(t("## This week at a glance"))
+    # ---- 本周已完成（第一主角）
+    lines.append(t("## Completed this week"))
     lines.append("")
-    bits = [tn(data["counted_days"], "{n} day with a report", "{n} days with a report")]
+    if done:
+        has_proj = any(it.get("project") for it in done)
+        if has_proj:
+            groups: dict[str, list[dict]] = {}
+            for it in done:
+                groups.setdefault(it.get("project") or t("Other"), []).append(it)
+            for proj, items in groups.items():
+                lines.append(f"### {proj}")
+                lines.append("")
+                for it in items:
+                    tail = f" — {it['deliverable']}" if it.get("deliverable") else ""
+                    lines.append(f"- [x] ({it['day'][5:]}) **{it['what']}**{tail}")
+                lines.append("")
+        else:
+            for it in done:
+                tail = f" — {it['deliverable']}" if it.get("deliverable") else ""
+                lines.append(f"- [x] ({it['day'][5:]}) **{it['what']}**{tail}")
+            lines.append("")
+    else:
+        lines.append(f"- {t('No completed items recorded yet.')}")
+        lines.append("")
+
+    # ---- 遗留待续
+    if data.get("pending") or data.get("tomorrow"):
+        lines.append(t("## Carry-over"))
+        lines.append("")
+        for item in _dedupe((data.get("pending") or []) + (data.get("tomorrow") or []), limit=20):
+            lines.append(f"- [ ] {item}")
+        lines.append("")
+
+    # ---- 每日一览
+    lines.append(t("## Day by day"))
+    lines.append("")
+    lines.append(t("| Date | Weekday | Completed | Status | Headline |"))
+    lines.append("|---|---|---|---|---|")
+    for row in data["rows"]:
+        try:
+            wd = t(WEEKDAYS[timeutil.parse_day(row["day"]).weekday()])
+        except Exception:
+            wd = ""
+        status = {"ok": t("Model"), "degraded": t("Timeline"), "empty": t("Empty day"),
+                  "missing": t("Missing"), "broken": t("Broken")}.get(
+                      row["status"], row["status"] or "-")
+        head = (row.get("headline") or "").replace("|", "／")[:60]
+        cnt = row.get("done_count", 0)
+        lines.append(f"| {row['day']} | {wd} | {cnt if cnt else '-'} | {status} | {head} |")
+    lines.append("")
+
+    # ---- 概览与参考统计（次级信息）
+    lines.append(t("## Appendix · Overview & time reference"))
+    lines.append("")
+    bits = [tn(data["counted_days"], "{n} day with a report", "{n} days with a report"),
+            tn(len(done), "{n} completed item", "{n} completed items")]
     if data["total_minutes"]:
         bits.append(t("Active time totals {dur}", dur=_hm(data["total_minutes"])))
-        bits.append(t("Daily average {dur}", dur=_hm(data["daily_avg_minutes"])))
-    if data["total_blocks"]:
-        bits.append(t("{n} activity blocks", n=data["total_blocks"]))
     lines.append("- " + join_list(bits))
     if data["degraded"]:
         lines.append(t("- {n} of them are the degraded timeline version (model not involved); "
@@ -209,49 +309,13 @@ def render_md(data: dict, cat_label: dict | None = None) -> str:
     if data["by_category"]:
         cats = join_list(f"{labels.get(k, k)} {_hm(v)}" for k, v in data["by_category"].items())
         lines.append(t("- Time breakdown: {cats}", cats=cats))
-    if data["by_app"]:
-        apps = join_list(f"{k} {_hm(v)}" for k, v in data["by_app"].items())
-        lines.append(t("- Top apps: {apps}", apps=apps))
-    lines.append("")
-
-    # ---- 每日
-    lines.append(t("## Day by day"))
-    lines.append("")
-    lines.append(t("| Date | Weekday | Active time | Blocks | Status | Headline |"))
-    lines.append("|---|---|---|---|---|---|")
-    for row in data["rows"]:
-        try:
-            wd = t(WEEKDAYS[timeutil.parse_day(row["day"]).weekday()])
-        except Exception:
-            wd = ""
-        status = {"ok": t("Model"), "degraded": t("Timeline"), "empty": t("Empty day"),
-                  "missing": t("Missing"), "broken": t("Broken")}.get(
-                      row["status"], row["status"] or "-")
-        head = (row.get("headline") or "").replace("|", "／")[:60]
-        lines.append(f"| {row['day']} | {wd} | {_hm(row['active_minutes']) if row['active_minutes'] else '-'} | "
-                     f"{row['block_count'] or '-'} | {status} | {head} |")
-    lines.append("")
-
-    # ---- 进展 / 卡点
-    for title, items, hint in (
-        (t("Today's wins"), data["highlights"],
-         t("All taken from that day's report; not reviewed one by one")),
-        (t("Recurring friction"), data["friction"],
-         t("Only worth changing the process when it shows up twice or more")),
-        (t("Unfinished, continue next week"), data["pending"],
-         t("From the in-progress and blocked items in the reports")),
-        (t("Could be scheduled next week"), data["tomorrow"],
-         t("From each day's suggestions for tomorrow, deduplicated")),
-    ):
-        if not items:
-            continue
-        lines.append(t("## {title}", title=title))
+    if data["friction"]:
         lines.append("")
-        for item in items:
+        lines.append(t("### Recurring friction"))
+        lines.append("")
+        for item in data["friction"]:
             lines.append(f"- {item}")
-        lines.append("")
-        lines.append(t("> {hint}", hint=hint))
-        lines.append("")
+    lines.append("")
 
     # ---- 口径说明
     lines.append(t("## About the numbers"))

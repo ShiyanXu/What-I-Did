@@ -18,7 +18,7 @@ import privacy
 
 DEFAULTS: dict[str, Any] = {
     "app": {"day_cutoff_hour": 4, "timezone": "Asia/Shanghai"},
-    "ui": {"language": "en"},
+    "ui": {"language": "en", "notify_on_report": True},
     "capture": {
         "interval_sec": 20,
         "jitter_sec": 3,
@@ -90,6 +90,16 @@ DEFAULTS: dict[str, Any] = {
     "obsidian": {"enabled": False, "vault_dir": ""},
     "url": {"keep_query": True, "strip_tracking": False, "redact_secret_params": True},
     "share": {"keep_query": False},
+    "signals": {
+        "enabled": False,
+        "git_repos": [],
+        "git_author": "",
+        "watch_dirs": [],
+        "max_items": 25,
+    },
+    "projects": {
+        "rules": [],
+    },
     "refs": {
         "enabled": True,
         "providers": ["local_file", "obsidian", "url"],

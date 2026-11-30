@@ -20,8 +20,8 @@
 
 - [ ] `feature_list.json` 最多一个 `in_progress`，其进展/阻塞真实；没有未记录的半成品。
 - [ ] `PROGRESS.md` 已更新当前状态、已完成、进行中、已知问题、下一步；没有写当前 HEAD 或待提交数量。
-- [ ] 新设计决策及否决原因已写入 `agents/decisions.md`；长会话已更新 `session-handoff.md`。
-- [ ] 重要会话已更新 `quality-document.md`，弱项与验证缺口没有被人为拔高。
+- [ ] 新设计决策及否决原因已写入 `agents/decisions.md`；长会话已更新 `agents/harness/session-handoff.md`。
+- [ ] 重要会话已更新 `agents/harness/quality-document.md`，弱项与验证缺口没有被人为拔高。
 
 ## 临时产物与隐私
 

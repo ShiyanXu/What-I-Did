@@ -18,6 +18,7 @@ import privacy
 import refs
 import render
 import retention
+import signals as signals_mod
 import timeutil
 import validate
 from locking import SingleInstance
@@ -144,8 +145,9 @@ def _coverage(day: str, now, cutoff_hour: int) -> dict:
     }
 
 
-def _degraded_report(blocks, stats, reason_text: str, sessions=None) -> dict:
-    """不调模型也能看：纯客观时间线 + 分类统计。"""
+def _degraded_report(blocks, stats, reason_text: str, sessions=None,
+                     local_signals: list[dict] | None = None) -> dict:
+    """不调模型也能看：优先用本地完成信号生成规则完成清单，辅以客观时间线。"""
     tl = []
     for b in blocks[:40]:
         tl.append({
@@ -182,16 +184,49 @@ def _degraded_report(blocks, stats, reason_text: str, sessions=None) -> dict:
                      n=r["longest_focus_min"], at=r.get("longest_focus_at", ""),
                      pct=f"{r.get('fragmented_ratio', 0) * 100:.0f}")
     summary += "\n\n" + "\n\n".join(story)
+    # 离线/降级模式规则完成清单（F-10）：从本地确定性完成信号自动提炼，避免离线版只能看时间线
+    rule_completed: list[dict] = []
+    for sig in (local_signals or [])[:12]:
+        kind = sig.get("kind")
+        if kind == "git_commit":
+            rule_completed.append({
+                "what": str(sig.get("label") or "").strip()[:200],
+                "deliverable": str(sig.get("deliverable") or "").strip()[:200],
+                "evidence": f"git commit {sig.get('sha', '')} ({sig.get('time', '')})".strip(),
+                "block_ids": [],
+                "source": "signal:git",
+            })
+        elif kind == "file_changed":
+            rule_completed.append({
+                "what": t("Updated {file}", file=str(sig.get("label") or "").strip())[:200],
+                "deliverable": str(sig.get("deliverable") or "").strip()[:200],
+                "evidence": f"file mtime {sig.get('time', '')}".strip(),
+                "block_ids": [],
+                "source": "signal:file",
+            })
+    headline = (
+        tn(len(rule_completed),
+           "Completed {n} local item (offline mode)",
+           "Completed {n} local items (offline mode)")
+        if rule_completed else
+        tn(stats["block_count"],
+           "{n} activity block, {hours} h of active time",
+           "{n} activity blocks, {hours} h of active time",
+           hours=f"{stats['active_minutes'] / 60:.1f}")
+    )
     return {
         "schema_version": 1,
-        "headline": tn(stats["block_count"],
-                       "{n} activity block, {hours} h of active time",
-                       "{n} activity blocks, {hours} h of active time",
-                       hours=f"{stats['active_minutes'] / 60:.1f}"),
+        "headline": headline,
         "opening_md": "",
         "summary_md": summary,
+        "completed": rule_completed,
+        "carryover": [],
         "behaviors": behaviors,
-        "highlights": [],
+        "highlights": [
+            {"what": c["what"], "evidence": c["evidence"], "impact": c["deliverable"],
+             "status": "done", "next": "", "block_ids": []}
+            for c in rule_completed[:5]
+        ],
         "followups": [],
         "friction": [],
         "insight": [],
@@ -301,9 +336,10 @@ def _generate_locked(day: str, cfg, log, reason: str, force: bool,
             log.info("%s: %d blocks / %d behavior segments, resolved %d document references",
                      day, len(all_blocks), len(sessions), len(resolved_refs))
 
+        local_signals = signals_mod.collect(day, cfg, cov["_start_dt"], target_until)
         payload, dmeta = digest.build_payload(
             day, all_blocks, stats, cov["_start_dt"], target_until, gaps, cfg, resolved_refs,
-            sessions=sessions, manual=mdata,
+            sessions=sessions, manual=mdata, local_signals=local_signals,
         )
         payload_chars = dmeta["chars"]
         payload_budget = dmeta["budget"]
@@ -317,7 +353,7 @@ def _generate_locked(day: str, cfg, log, reason: str, force: bool,
                                if not cfg.get("privacy.allow_llm", True) else
                                t("No API key configured; showing the plain timeline version "
                                  "(model not called)"))
-            report_data = _degraded_report(all_blocks, stats, degraded_reason, sessions)
+            report_data = _degraded_report(all_blocks, stats, degraded_reason, sessions, local_signals)
             if log:
                 log.warning(degraded_reason)
         elif cfg.get("report.review_mode", False) and not approved:
@@ -386,12 +422,12 @@ def _generate_locked(day: str, cfg, log, reason: str, force: bool,
                         status = "degraded"
                         degraded_reason = t("Model output was unparseable twice; degraded to the "
                                             "timeline version: {e}", e=exc2)
-                        report_data = _degraded_report(all_blocks, stats, degraded_reason, sessions)
+                        report_data = _degraded_report(all_blocks, stats, degraded_reason, sessions, local_signals)
                         issues.append(str(exc2))
                 else:
                     status = "degraded"
                     degraded_reason = t("Model call failed ({kind}): {e}", kind=exc.kind, e=exc)
-                    report_data = _degraded_report(all_blocks, stats, degraded_reason, sessions)
+                    report_data = _degraded_report(all_blocks, stats, degraded_reason, sessions, local_signals)
                     issues.append(str(exc))
                 if log:
                     log.warning(degraded_reason)

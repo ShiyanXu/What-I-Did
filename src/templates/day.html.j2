@@ -33,20 +33,26 @@
     {% endfor %}
   </div>
 
-  {% if rv.cards %}
-  <section id="outcomes">
-    <h2>{{ t("Outcomes today") }} <span class="sub">{{ tn(rv.cards | length, "{n} item · every one traceable", "{n} items · every one traceable") }}</span></h2>
-    <div class="outcome-list">
-      {% for c in rv.cards %}
-      <article class="outcome o-{{ c.status_cls }}">
+  <section id="completed">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">{{ t("Completed today") }} <span class="sub">{{ tn(rv.completed | length, "{n} item finished", "{n} items finished") }}</span></h2>
+      <button type="button" id="copy-done-btn" class="badge" style="cursor:pointer;border:1px solid #cbd5e1;background:#fff;padding:5px 10px">{{ t("Copy Done List") }}</button>
+    </div>
+    <textarea id="done-brief-src" style="display:none">{{ rv.brief_md }}</textarea>
+    {% if rv.completed %}
+    <div class="outcome-list" style="margin-top:12px">
+      {% for c in rv.completed %}
+      <article class="outcome o-done">
         <div class="o-head">
-          <span class="st {{ c.status_cls }}">{{ c.status_label }}</span>
+          <span class="st done">{{ t("Done") }}</span>
+          {% if c.project %}<span class="badge" style="margin-right:4px">{{ c.project }}</span>{% endif %}
           <div class="o-what">{{ c.what }}</div>
         </div>
+        {% if c.deliverable %}
         <div class="o-body">
-          {% if c.impact %}<p class="o-line"><b>{{ t("Significance") }}</b>{{ c.impact }}</p>{% endif %}
-          {% if c.next %}<p class="o-line next"><b>{{ t("Next") }}</b>{{ c.next }}</p>{% endif %}
+          <p class="o-line"><b>{{ t("Deliverable") }}</b>{{ c.deliverable }}</p>
         </div>
+        {% endif %}
         {% if c.evidence or c.docs or c.shot or c.block_ids %}
         <details class="ev-box">
           <summary>{{ t("Evidence") }}{% if c.evidence %} · {{ t("excerpt") }}{% endif %}{% if c.shot %} · {{ t("screenshot") }}{% endif %}{% if c.docs %} · {{ tn(c.docs | length, "{n} document", "{n} documents") }}{% endif %}</summary>
@@ -73,12 +79,14 @@
       </article>
       {% endfor %}
     </div>
+    {% else %}
+    <p class="empty" style="margin-top:10px">{{ t("No completed items recorded yet.") }}</p>
+    {% endif %}
   </section>
-  {% endif %}
 
-  {% if rv.todos %}
+  {% if rv.todos or rv.tomorrow_extra %}
   <section id="todos">
-    <h2>{{ t("Open items & blockers") }} <span class="sub">{{ tn(rv.todos | length, "{n} thing to move next", "{n} things to move next") }}</span></h2>
+    <h2>{{ t("Carry-over") }} <span class="sub">{{ tn((rv.todos | length) + (rv.tomorrow_extra | length), "{n} item to pick up next", "{n} items to pick up next") }}</span></h2>
     <ul class="todo-list">
       {% for item in rv.todos %}
       <li>
@@ -89,43 +97,16 @@
         </div>
       </li>
       {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
-  {% if rv.tasks %}
-  <section id="mainline">
-    <h2>{{ t("Main threads") }} <span class="sub">{{ t("{n} threads", n=rv.task_notes.tasks) }} · {{ tn(rv.task_notes.segments, "merged from {n} work segment", "merged from {n} work segments") }}</span></h2>
-    <div class="daystrip tall">
-      {% for s in rv.task_segs %}
-      <span class="seg" style="left:{{ s.left }}%;width:{{ s.width }}%;background:{{ s.color }}" title="{{ s.title }}"></span>
+      {% for it in rv.tomorrow_extra %}
+      <li>
+        <span class="st todo">{{ t("To do") }}</span>
+        <div class="todo-body">
+          <div class="todo-item">{{ it.item }}</div>
+          {% if it.why %}<div class="todo-why">{{ it.why }}</div>{% endif %}
+        </div>
+      </li>
       {% endfor %}
-    </div>
-    <div class="ticks">{% for tick in ticks %}<span>{{ tick }}</span>{% endfor %}</div>
-    <table class="lanes">
-      <thead><tr><th style="width:118px">{{ t("Time") }}</th><th>{{ t("What was happening") }}</th><th style="width:38%">{{ t("Outcome") }}</th></tr></thead>
-      <tbody>
-        {% for task in rv.tasks %}
-        <tr>
-          <td class="mono">{{ task.start }}–{{ task.end }}<div class="lane-dur">{{ t("{n} min", n=task.minutes) }}</div></td>
-          <td>
-            <div class="lane-label"><span class="vdot" style="background:{{ (verbs.get(task.verb) or {}).get('color', '#94a3b8') }}"></span>{{ task.label }}</div>
-            {% if task.detail %}<div class="lane-detail">{{ task.detail }}</div>{% endif %}
-          </td>
-          <td>
-            {% if task.outcome %}<span class="lane-out">{{ task.outcome }}</span>
-            {% else %}<span class="empty">—</span>{% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% if rv.task_notes.merged or rv.task_notes.away %}
-    <p class="empty lane-note">
-      {% if rv.task_notes.merged %}{{ tn(rv.task_notes.merged, "{n} short switch was folded into its thread; the appendix lists every segment.", "{n} short switches were folded into their threads; the appendix lists every segment.") }}{% endif %}
-      {% if rv.task_notes.away %}{{ tn(rv.task_notes.away, "{n} locked or away segment is not counted in the threads.", "{n} locked or away segments are not counted in the threads.") }}{% endif %}
-    </p>
-    {% endif %}
+    </ul>
   </section>
   {% endif %}
 
@@ -147,156 +128,111 @@
   </section>
   {% endif %}
 
-  <section id="time">
-    <h2>{{ t("Time split") }} <span class="sub">{{ t("Where the time went, not what it produced") }}</span></h2>
-    <div class="legend">
-      {% for key, label in cat_label.items() %}
-      {% if key in d.stats.by_category %}
-      <span><i style="background:{{ {'dev':'#2563eb','doc':'#0d9488','meet':'#d97706','comm':'#7c3aed','web':'#64748b','other':'#94a3b8'}[key] }}"></i>{{ label }} {{ t("{n} min", n=d.stats.by_category[key]) }}</span>
-      {% endif %}
-      {% endfor %}
-      <span>{{ t("Active {h} h", h=(d.stats.active_minutes / 60) | round(1)) }}{% if d.stats.idle_minutes %}{{ t(" (plus {n} min paused or locked, not counted)", n=d.stats.idle_minutes) }}{% endif %}</span>
-    </div>
-    {% if rhythm.longest_focus_min %}
-    <div class="rhythm">
-      <span>{{ t("Longest focus") }} <b>{{ t("{n} min", n=rhythm.longest_focus_min) }}</b> {{ t("({at})", at=rhythm.longest_focus_at) }}</span>
-      <span>{{ t("Interruptions") }} <b>{{ rhythm.interruptions }}</b></span>
-      <span>{{ t("Fragmented time") }} <b>{{ t("{n} min", n=rhythm.fragmented_min) }}</b> {{ t("({pct}%)", pct=(rhythm.fragmented_ratio * 100) | round(0) | int) }}</span>
-      <span>{{ t("Deep work") }} <b>{{ t("{n} min", n=rhythm.deep_work_min) }}</b></span>
-      <span>{{ t("Busiest window") }} <b>{{ rhythm.peak_window }}</b></span>
-    </div>
-    {% endif %}
-    {% if rv.gaps.inside %}
-    <div class="callout info gap-line">
-      {{ t("Recording gaps between {from} and {to}:", from=rv.gaps.first, to=rv.gaps.last) }}{% for g in rv.gaps.inside %}<b>{{ g.start }}–{{ g.end }}</b> ({{ t("{n} min", n=g.minutes) }}){% if not loop.last %}{{ t(", ") }}{% endif %}{% endfor %}{{ t(". Mostly time away, a meeting or a break; not counted in the durations above.") }}
-    </div>
-    {% endif %}
-  </section>
-
-  {% set ins = d.report.insight %}
-  {% if ins %}
-  <section>
-    <h2>{{ t("Two more observations") }} <span class="sub">{{ t("A judgement about how the work went, not a recap") }}</span></h2>
-    <div class="grid2">
-      {% for it in ins %}
-      <div class="item">
-        <div class="what">{{ it.observation }}</div>
-        {% if it.evidence %}<div class="impact"><b>{{ t("Basis") }}</b>　{{ it.evidence }}</div>{% endif %}
-        {% if it.action %}<div class="impact"><b>{{ t("Next time") }}</b>　{{ it.action }}</div>{% endif %}
-      </div>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-
-  {% set fr = d.report.friction %}
-  {% if fr %}
-  <section>
-    <h2>{{ t("Blockers & cost") }} <span class="sub">{{ t("What it cost in time and detours, also recorded") }}</span></h2>
-    <ul class="tl">
-      {% for it in fr %}
-      <li>
-        <div class="t">{{ t("Blocker {n}", n=loop.index) }}</div>
-        <div class="body">
-          <div class="title">{{ it.what }}</div>
-          {% if it.cause %}<div class="impact"><b>{{ t("Cause") }}</b>　{{ it.cause }}</div>{% endif %}
-          {% if it.cost %}<div class="impact"><b>{{ t("Cost") }}</b>　{{ it.cost }}</div>{% endif %}
-          {% if it.fix %}<div class="impact"><b>{{ t("Handling") }}</b>　{{ it.fix }}</div>{% endif %}
-          <div class="chips">{% for bid in it.block_ids %}<a class="ev" href="#{{ bid }}">{{ bid }}</a>{% endfor %}</div>
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
-  {% if d.report.decisions or d.report.learnings or d.report.in_progress or d.report.blockers %}
-  <section>
-    <h2>{{ t("Additional notes") }}</h2>
-    <div class="grid2">
-      {% if d.report.in_progress %}
-      <div>
-        <h3>{{ t("In progress") }}</h3>
-        {% for it in d.report.in_progress %}
-        <div class="item" style="margin-bottom:10px">
-          <div class="what">{{ it.what }}</div>
-          {% if it.state %}<div class="impact">{{ it.state }}</div>{% endif %}
-          {% if it.next %}<div class="impact"><b>{{ t("Next:") }}</b>{{ it.next }}</div>{% endif %}
-          <div class="foot">{% for bid in it.block_ids %}<a class="ev" href="#{{ bid }}">{{ bid }}</a>{% endfor %}</div>
-        </div>
-        {% endfor %}
-      </div>
-      {% endif %}
-      {% if d.report.blockers %}
-      <div>
-        <h3>{{ t("Other blockers") }}</h3>
-        {% for it in d.report.blockers %}
-        <div class="item" style="margin-bottom:10px">
-          <div class="what">{{ it.what }}</div>
-          {% if it.detail %}<div class="impact mono">{{ it.detail }}</div>{% endif %}
-          <div class="foot">{% for bid in it.block_ids %}<a class="ev" href="#{{ bid }}">{{ bid }}</a>{% endfor %}</div>
-        </div>
-        {% endfor %}
-      </div>
-      {% endif %}
-      {% if d.report.decisions %}
-      <div>
-        <h3>{{ t("Decisions") }}</h3>
-        {% for it in d.report.decisions %}
-        <div class="item" style="margin-bottom:10px"><div class="what">{{ it.what }}</div>
-          {% if it.why %}<div class="impact">{{ it.why }}</div>{% endif %}
-          <div class="foot">{% for bid in it.block_ids %}<a class="ev" href="#{{ bid }}">{{ bid }}</a>{% endfor %}</div>
-        </div>
-        {% endfor %}
-      </div>
-      {% endif %}
-      {% if d.report.learnings %}
-      <div>
-        <h3>{{ t("Learnings") }}</h3>
-        {% for it in d.report.learnings %}
-        <div class="item" style="margin-bottom:10px"><div class="what">{{ it.what }}</div>
-          <div class="foot">{% for bid in it.block_ids %}<a class="ev" href="#{{ bid }}">{{ bid }}</a>{% endfor %}</div>
-        </div>
-        {% endfor %}
-      </div>
-      {% endif %}
-    </div>
-  </section>
-  {% endif %}
-
-  {% if rv.tomorrow_extra %}
-  <section>
-    <h2>{{ t("Tomorrow") }} <span class="sub">{{ t("How today's leftovers continue") }}</span></h2>
-    <ul class="tl">
-      {% for it in rv.tomorrow_extra %}
-      <li style="grid-template-columns:26px 1fr">
-        <div class="t">☐</div>
-        <div class="body"><div class="title">{{ it.item }}</div>{% if it.why %}<div class="impact">{{ it.why }}</div>{% endif %}{% if it.when %}<div class="chips"><span class="chip">{{ it.when }}</span></div>{% endif %}</div>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
-  {% set tb = d.report.time_breakdown %}
-  {% if tb %}
-  {% set maxmin = (tb | map(attribute='minutes') | max) or 1 %}
-  <section>
-    <h2>{{ t("Estimated time split") }} <span class="sub">{{ t("Model estimate, reference only") }}</span></h2>
-    <div class="bars">
-      {% for it in tb %}
-      <div class="bar"><span>{{ it.category }}</span>
-        <span class="track"><span class="fill" style="width:{{ (it.minutes / maxmin * 100) | round(1) }}%"></span></span>
-        <span class="v">{{ t("{n} min", n=it.minutes) }}</span></div>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-
-  <!-- ============================ 证据与附录：默认折叠 ============================ -->
+  <!-- ============================ 过程与证据附录：默认折叠 ============================ -->
 
   <section id="appendix">
-    <h2>{{ t("Evidence & appendix") }} <span class="sub">{{ t("Open these only to check a conclusion; day-to-day reading stops above") }}</span></h2>
+    <h2>{{ t("Process & evidence appendix") }} <span class="sub">{{ t("Collapsed by default; expand only when checking process details or evidence") }}</span></h2>
+
+    {% if rv.tasks %}
+    <details class="appx" id="mainline">
+      <summary>{{ t("Main threads · {n} threads (merged from {segments})", n=rv.task_notes.tasks, segments=tn(rv.task_notes.segments, "{n} work segment", "{n} work segments")) }}</summary>
+      <div class="appx-body">
+        <div class="daystrip tall">
+          {% for s in rv.task_segs %}
+          <span class="seg" style="left:{{ s.left }}%;width:{{ s.width }}%;background:{{ s.color }}" title="{{ s.title }}"></span>
+          {% endfor %}
+        </div>
+        <div class="ticks">{% for tick in ticks %}<span>{{ tick }}</span>{% endfor %}</div>
+        <table class="lanes">
+          <thead><tr><th style="width:118px">{{ t("Time") }}</th><th>{{ t("What was happening") }}</th><th style="width:38%">{{ t("Outcome") }}</th></tr></thead>
+          <tbody>
+            {% for task in rv.tasks %}
+            <tr>
+              <td class="mono">{{ task.start }}–{{ task.end }}<div class="lane-dur">{{ t("{n} min", n=task.minutes) }}</div></td>
+              <td>
+                <div class="lane-label"><span class="vdot" style="background:{{ (verbs.get(task.verb) or {}).get('color', '#94a3b8') }}"></span>{{ task.label }}</div>
+                {% if task.detail %}<div class="lane-detail">{{ task.detail }}</div>{% endif %}
+              </td>
+              <td>
+                {% if task.outcome %}<span class="lane-out">{{ task.outcome }}</span>
+                {% else %}<span class="empty">—</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
+
+    <details class="appx" id="time">
+      <summary>{{ t("Time split & rhythm · Active {h} h", h=(d.stats.active_minutes / 60) | round(1)) }}</summary>
+      <div class="appx-body">
+        <div class="legend">
+          {% for key, label in cat_label.items() %}
+          {% if key in d.stats.by_category %}
+          <span><i style="background:{{ {'dev':'#2563eb','doc':'#0d9488','meet':'#d97706','comm':'#7c3aed','web':'#64748b','other':'#94a3b8'}[key] }}"></i>{{ label }} {{ t("{n} min", n=d.stats.by_category[key]) }}</span>
+          {% endif %}
+          {% endfor %}
+          <span>{{ t("Active {h} h", h=(d.stats.active_minutes / 60) | round(1)) }}{% if d.stats.idle_minutes %}{{ t(" (plus {n} min paused or locked, not counted)", n=d.stats.idle_minutes) }}{% endif %}</span>
+        </div>
+        {% if rhythm.longest_focus_min %}
+        <div class="rhythm">
+          <span>{{ t("Longest focus") }} <b>{{ t("{n} min", n=rhythm.longest_focus_min) }}</b> {{ t("({at})", at=rhythm.longest_focus_at) }}</span>
+          <span>{{ t("Interruptions") }} <b>{{ rhythm.interruptions }}</b></span>
+          <span>{{ t("Fragmented time") }} <b>{{ t("{n} min", n=rhythm.fragmented_min) }}</b> {{ t("({pct}%)", pct=(rhythm.fragmented_ratio * 100) | round(0) | int) }}</span>
+          <span>{{ t("Deep work") }} <b>{{ t("{n} min", n=rhythm.deep_work_min) }}</b></span>
+          <span>{{ t("Busiest window") }} <b>{{ rhythm.peak_window }}</b></span>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+
+    {% if d.report.friction or d.report.insight or d.report.decisions or d.report.learnings %}
+    <details class="appx">
+      <summary>{{ t("Blockers, decisions & observations") }}</summary>
+      <div class="appx-body">
+        {% if d.report.friction %}
+        <h3>{{ t("Blockers & cost") }}</h3>
+        <ul class="tl">
+          {% for it in d.report.friction %}
+          <li>
+            <div class="t">{{ t("Blocker {n}", n=loop.index) }}</div>
+            <div class="body">
+              <div class="title">{{ it.what }}</div>
+              {% if it.cause %}<div class="impact"><b>{{ t("Cause") }}</b>　{{ it.cause }}</div>{% endif %}
+              {% if it.cost %}<div class="impact"><b>{{ t("Cost") }}</b>　{{ it.cost }}</div>{% endif %}
+              {% if it.fix %}<div class="impact"><b>{{ t("Handling") }}</b>　{{ it.fix }}</div>{% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if d.report.insight %}
+        <h3>{{ t("Additional observations") }}</h3>
+        {% for it in d.report.insight %}
+        <div class="item" style="margin-bottom:8px">
+          <div class="what">{{ it.observation }}</div>
+          {% if it.evidence %}<div class="impact"><b>{{ t("Basis") }}</b>　{{ it.evidence }}</div>{% endif %}
+          {% if it.action %}<div class="impact"><b>{{ t("Next time") }}</b>　{{ it.action }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        {% endif %}
+        {% if d.report.decisions %}
+        <h3>{{ t("Decisions") }}</h3>
+        {% for it in d.report.decisions %}
+        <div class="item" style="margin-bottom:8px"><div class="what">{{ it.what }}</div>{% if it.why %}<div class="impact">{{ it.why }}</div>{% endif %}</div>
+        {% endfor %}
+        {% endif %}
+        {% if d.report.learnings %}
+        <h3>{{ t("Learnings") }}</h3>
+        {% for it in d.report.learnings %}
+        <div class="item" style="margin-bottom:8px"><div class="what">{{ it.what }}</div></div>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </details>
+    {% endif %}
 
     <details class="appx" id="appendix-blocks">
       <summary>{{ t("Activity blocks · {count} (split by app, with screenshots and text excerpts)", count=tn(blocks | length, "{n} block", "{n} blocks")) }}</summary>
@@ -445,6 +381,20 @@
         var txt = tr.getAttribute('data-text') || tr.textContent.toLowerCase();
         tr.style.display = (!q || txt.indexOf(q) >= 0) ? '' : 'none';
       });
+    });
+  }
+  var copyBtn = document.getElementById('copy-done-btn');
+  var briefSrc = document.getElementById('done-brief-src');
+  if (copyBtn && briefSrc) {
+    copyBtn.addEventListener('click', function () {
+      var text = briefSrc.value || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          var prev = copyBtn.textContent;
+          copyBtn.textContent = '{{ t("Copied") }}';
+          setTimeout(function () { copyBtn.textContent = prev; }, 1500);
+        });
+      }
     });
   }
   // 从正文点证据编号跳到折叠附录时，先把对应折叠块展开

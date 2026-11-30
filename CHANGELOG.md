@@ -21,6 +21,73 @@ Chinese (`### English` / `### 中文`).
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，分节用 `Added / Changed / Fixed / Removed`。
 每个版本段落英文在前、中文在后（`### English` / `### 中文`）。
 
+## [v1.5.0] - 2026-11-30
+
+### English
+
+A focus shift toward **daily completed outcomes**: at the end of the day you see what you
+actually finished in 10 seconds, while timelines, duration splits and raw process details stay
+folded away unless you want to inspect them.
+
+#### Added
+
+- **Completed-first daily report layout.** The GUI report view, HTML dashboard and Markdown
+  archive now lead with **Completed today** and a compact **Carry-over** list. Process threads,
+  time split, blockers and chronological narrative are collapsed into the appendix (with a
+  **Show process / Hide process** toggle in the GUI).
+- **Manual completed-item quick add & hide.** Add finished items without entering start/end
+  timestamps (`+ Completed` in the GUI or `manual done` on the CLI), or hide misidentified
+  model items (`- Hide item` / `manual undone`). Changes persist in `manual.json` and re-render
+  immediately.
+- **One-click Copy Done List.** Copy a concise standup / daily-update brief (completed items +
+  carry-over only, no frontmatter or time stats) from either the GUI or the web dashboard.
+- **Weekly completed summary & GUI dialog.** `weekly` now centers on deduplicated completed
+  items for the week (grouped by project when configured), with a new **Weekly** button in the
+  GUI Reports sidebar to view, copy or save Markdown.
+- **Cross-day search in the GUI.** Search the last 90 days directly from the Reports sidebar
+  (prioritizing completed items) and jump straight to the matching day.
+- **Optional local completion signals (`signals.*`, off by default).** Opt-in read-only scan of
+  whitelisted local Git repositories and watched directories for today's commits and modified
+  filenames as A-tier evidence; also powers a rule-based completed list in offline/degraded mode.
+- **Lightweight project auto-tagging (`projects.rules`).** Map local keywords to project names
+  to tag and group completed items in daily and weekly summaries.
+- **Optional end-of-day tray notification (`ui.notify_on_report`).** Shows a lightweight tray
+  toast with the count of completed items when a daily report finishes generating.
+
+#### Changed
+
+- **Completion-focused prompt & schema.** Keeps `schema_version: 1` backwards compatibility
+  while adding `completed` and `carryover` fields and preserving the D-08 three-tier evidence
+  and chat-read-only rules.
+
+### 中文
+
+本版本把记录与呈现重心全面转向**「今日已完成」**：每天收工 10 秒内看清今天真正落袋了哪些事，
+过程时间线、耗时占比与原始明细默认折叠，需要查证时再展开。
+
+#### 新增
+
+- **「今日已完成」优先版式**：GUI 日报页、静态 HTML 看板与 Markdown 归档首屏均改为
+  「今日已完成」+ 紧凑「未完待续」，原工作主线、时间分配与过程叙事退居附录（GUI 提供
+  「显示过程 / 收起过程」开关）。
+- **面向完成事项的快补与隐藏**：支持无需填写起止时间直接补充已完成事项（GUI「+ 补完成项」
+  或命令行 `manual done`），也可移除/隐藏模型误判项（GUI「- 隐藏项」或 `manual undone`），
+  修订写入 `manual.json` 并立即重渲染，重跑日报不覆盖。
+- **一键复制完成清单**：GUI 日报页与网页看板新增「复制完成清单」按钮，输出可直接贴进群/站会
+  的精简列表（仅含今日已完成与未完待续，无耗时与附录）。
+- **本周完成汇总升级与 GUI 入口**：`weekly` 改为以本周已完成清单（去重、支持按项目分组）为主体；
+  GUI 日报归档顶部新增「周报」弹窗，支持一键复制与保存 Markdown。
+- **GUI 内置跨日检索**：日报侧栏新增 90 天关键词搜索框，优先命中已完成事项，点击直达对应日期。
+- **本地确定性完成信号（`signals.*`，默认关闭）**：按白名单只读扫描指定本地 Git 仓库当天提交与
+  指定目录当天变更文件名，脱敏后作为 A 档证据注入摘要；离线/无 Key 降级时也可据此生成规则完成清单。
+- **轻量项目自动归类（`projects.rules`）**：按本地关键词规则自动为日报与周报完成项打项目标签并分组。
+- **收工托盘轻提示（`ui.notify_on_report`）**：日报生成完成后通过托盘气泡轻提示今日完成数。
+
+#### 变更
+
+- **完成项导向的 Prompt 与 Schema**：在保持 `schema_version: 1` 向后兼容的前提下新增
+  `completed` 与 `carryover` 字段，继续严格遵守 D-08 证据三档与聊天仅认「已发出」红线。
+
 ## [v1.4.0] - 2026-11-06
 
 ### English

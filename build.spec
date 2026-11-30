@@ -30,14 +30,17 @@ if os.path.lexists(OUTPUT):
 
 # src 下的每个模块都要显式声明：入口用 sys.path.insert 动态导入，静态分析看不到
 MODULES = [
-    "autostart", "behavior", "blocks", "capture", "config", "daemon", "digest", "llm",
+    "autostart", "behavior", "blocks", "capture", "cli", "config", "daemon", "digest", "llm",
     "logging_setup", "locking", "ocr", "paths", "privacy", "render",
     "report", "retention", "tick", "timeutil", "validate", "vision",
     "winapi", "refs", "refs.extract", "refs.providers", "refs.resolve",
-    "doctor", "status", "control", "gui", "tray",
+    "doctor", "status", "control",
+    "gui", "gui.theme", "gui.widgets", "gui.page_dash", "gui.page_reports",
+    "gui.page_settings", "gui.page_diag", "gui.app",
+    "tray",
     # 人工修订 / 遗忘 / 跨日检索 / 周汇总 / 安全导出：
     # 这几个模块只在子命令里按需导入，静态分析看不到，漏写会在打包版直接 ImportError
-    "manual", "forget", "search", "weekly", "export_safe",
+    "manual", "forget", "search", "weekly", "export_safe", "signals",
 ]
 
 # 词条表（i18n.py、i18n_zh_cn.py…）由 i18n.locale_module() 用 importlib 动态加载，

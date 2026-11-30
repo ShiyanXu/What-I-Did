@@ -337,6 +337,124 @@ def _docs_for(block_ids: list[str], refs: dict, model_refs: list[dict]) -> list[
     return out[:4]
 
 
+def _project_rules(cfg=None) -> list[dict]:
+    """读取轻量项目归类规则：[{name, keywords}]。"""
+    if cfg is None:
+        try:
+            import config as cfgmod
+
+            cfg = cfgmod.load()
+        except Exception:
+            return []
+    raw = cfg.get("projects.rules", []) if hasattr(cfg, "get") else []
+    out: list[dict] = []
+    for item in raw or []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        kws = [str(k).strip().lower() for k in (item.get("keywords") or []) if str(k or "").strip()]
+        if name and kws:
+            out.append({"name": name[:40], "keywords": kws})
+    return out
+
+
+def match_project(text: str, rules: list[dict]) -> str:
+    """按配置关键词匹配项目名（本地确定性规则，大小写不敏感）。"""
+    if not rules or not text:
+        return ""
+    low = text.lower()
+    for rule in rules:
+        if any(kw in low for kw in rule["keywords"]):
+            return rule["name"]
+    return ""
+
+
+def completed_items(payload: dict, cfg=None, limit: int = 12,
+                    max_shots: int = EVIDENCE_SHOTS) -> list[dict]:
+    """今日已完成清单（首屏第一主角）。
+
+    优先读 `report.completed`；旧日报没有该字段时从 `highlights` 的 done 项
+    （或无 done 时取全部 highlights）平滑兼容，保证老数据不留白。
+    """
+    rep = payload.get("report") or {}
+    refs = _ref_map(payload)
+    model_refs = rep.get("references") or []
+    by_id = {b.get("id"): b for b in payload.get("blocks") or []}
+    rules = _project_rules(cfg)
+
+    raw = [it for it in (rep.get("completed") or []) if isinstance(it, dict) and str(it.get("what") or "").strip()]
+    if not raw:
+        hls = [it for it in (rep.get("highlights") or []) if isinstance(it, dict) and str(it.get("what") or "").strip()]
+        done_hls = [h for h in hls if outcome_status(h.get("status"), h.get("what"), h.get("impact"), h.get("next")) == "done"]
+        src_list = done_hls or hls
+        raw = [
+            {
+                "what": h.get("what"),
+                "deliverable": h.get("impact") or "",
+                "evidence": h.get("evidence") or "",
+                "block_ids": list(h.get("block_ids") or []),
+                "source": "model",
+            }
+            for h in src_list
+        ]
+
+    items: list[dict] = []
+    shots_left = max_shots
+    for it in raw[:limit]:
+        what = str(it.get("what") or "").strip()
+        if not what:
+            continue
+        deliverable = str(it.get("deliverable") or "").strip()
+        evidence = str(it.get("evidence") or "").strip()
+        bids = list(it.get("block_ids") or [])
+        shot = _pick_shot(payload, bids) if shots_left > 0 else {}
+        if shot:
+            shots_left -= 1
+        proj = str(it.get("project") or "").strip()
+        if not proj and rules:
+            blk_titles = " ".join(str((by_id.get(bid) or {}).get("title") or "") for bid in bids)
+            proj = match_project(f"{what} {deliverable} {evidence} {blk_titles}", rules)
+        items.append({
+            "what": what,
+            "deliverable": deliverable,
+            "evidence": evidence,
+            "project": proj,
+            "source": str(it.get("source") or "model"),
+            "block_ids": bids,
+            "docs": _docs_for(bids, refs, model_refs),
+            "shot": shot,
+        })
+    return items
+
+
+def done_brief_md(payload: dict, cfg=None) -> str:
+    """精简收工简报 / 站会口径（F-05）：仅「今日已完成 + 未完待续」，零过程废话。"""
+    day = str(payload.get("day") or "")
+    done = completed_items(payload, cfg=cfg)
+    todos = followups(payload)
+    lines = [f"## {day} · {t('Completed today')}"]
+    if done:
+        for item in done:
+            proj = f"[{item['project']}] " if item.get("project") else ""
+            tail = f" — {item['deliverable']}" if item.get("deliverable") else ""
+            lines.append(f"- {proj}{item['what']}{tail}")
+    else:
+        lines.append(f"- {t('No completed items recorded yet.')}")
+    if todos:
+        lines.append("")
+        lines.append(f"### {t('Carry-over')}")
+        kind_map = {
+            "waiting": t("Waiting on others"),
+            "blocked": t("Blocked"),
+            "todo": t("To do"),
+        }
+        for item in todos:
+            tag = kind_map.get(item.get("kind"), t("To do"))
+            why = f" — {item['why']}" if item.get("why") else ""
+            lines.append(f"- [{tag}] {item['item']}{why}")
+    return "\n".join(lines).strip() + "\n"
+
+
 def outcome_cards(payload: dict, limit: int = 5, max_shots: int = EVIDENCE_SHOTS) -> list[dict]:
     """今日成果：状态｜结果｜意义｜下一步。证据（块 id / 文档 / 截图）附在卡后，默认收起。"""
     rep = payload.get("report") or {}
@@ -397,7 +515,7 @@ def followups(payload: dict, limit: int = FOLLOWUP_LIMIT) -> list[dict]:
         out.append({"item": item[:200], "kind": kind, "why": str(why or "")[:200],
                     "block_ids": list(block_ids or [])})
 
-    for it in rep.get("followups") or []:
+    for it in (rep.get("carryover") or rep.get("followups") or []):
         if not isinstance(it, dict):
             continue
         kind = str(it.get("kind") or "").strip().lower()
@@ -481,17 +599,16 @@ def notable_gaps(payload: dict, tasks: list[dict] | None = None,
     return {"inside": merged, "first": first, "last": last, "window": cov.get("window", "")}
 
 
-def head_metrics(payload: dict, cards: list[dict], todos: list[dict]) -> list[dict]:
-    """首屏四个指标：只留读者真正想知道的，采集量移到附录。"""
-    stats = payload.get("stats") or {}
-    meet = int(round(float((stats.get("by_category") or {}).get("meet", 0) or 0)))
-    return [
-        {"n": len(cards), "unit": t("items"), "k": t("Outcomes today")},
-        {"n": len(todos), "unit": t("items"), "k": t("To follow up")},
-        {"n": round(float(stats.get("active_minutes", 0) or 0) / 60, 1),
-         "unit": "h", "k": t("Active time")},
-        {"n": meet, "unit": t("min"), "k": t("Meetings")},
+def head_metrics(payload: dict, completed: list[dict], todos: list[dict]) -> list[dict]:
+    """首屏核心指标：聚焦完成了几件事与还有几件待续，过程耗时退居附录。"""
+    projects = sorted({c["project"] for c in completed if c.get("project")})
+    out = [
+        {"n": len(completed), "unit": t("items"), "k": t("Completed today")},
+        {"n": len(todos), "unit": t("items"), "k": t("Carry-over")},
     ]
+    if projects:
+        out.append({"n": len(projects), "unit": t("projects"), "k": t("Projects")})
+    return out
 
 
 def _task_segments(payload: dict, tasks: list[dict]) -> list[dict]:
@@ -522,7 +639,7 @@ def _task_segments(payload: dict, tasks: list[dict]) -> list[dict]:
     return segs
 
 
-def reading_view(payload: dict) -> dict:
+def reading_view(payload: dict, cfg=None) -> dict:
     """一次算完首屏要用的东西，模板只负责摆位置。"""
     rep = payload.get("report") or {}
     grouped = behavior_mod.group_tasks(
@@ -531,11 +648,12 @@ def reading_view(payload: dict) -> dict:
         window_start=_coverage_start(payload),
     )
     tasks = grouped["tasks"]
+    completed = completed_items(payload, cfg=cfg)
     cards = outcome_cards(payload)
     todos = followups(payload)
     by_id = {b.get("id"): b for b in payload.get("blocks") or []}
 
-    # 任务段挂上落在这个时间段里的成果：主线一栏直接写"这段的结果"
+    # 任务段挂上落在这个时间段里的成果（附录用）
     highlight_pairs = []
     for c in cards:
         for bid in c["block_ids"]:
@@ -559,7 +677,16 @@ def reading_view(payload: dict) -> dict:
     tomorrow_extra = [x for x in (rep.get("tomorrow") or [])
                       if isinstance(x, dict) and x.get("item") and not _dup(x["item"])]
 
+    # 按项目分组（F-09）：有项目规则命中时便于按项目查看完成了什么
+    by_project: dict[str, list[dict]] = {}
+    for c in completed:
+        key = c.get("project") or ""
+        by_project.setdefault(key, []).append(c)
+
     return {
+        "completed": completed,
+        "completed_by_project": by_project,
+        "brief_md": done_brief_md(payload, cfg=cfg),
         "tasks": tasks,
         "task_notes": task_span_notes(payload, tasks, grouped["merged"], grouped["away_count"]),
         "task_segs": _task_segments(payload, tasks),
@@ -567,7 +694,7 @@ def reading_view(payload: dict) -> dict:
         "cards": cards,
         "todos": todos,
         "tomorrow_extra": tomorrow_extra,
-        "metrics": head_metrics(payload, cards, todos),
+        "metrics": head_metrics(payload, completed, todos),
         "gaps": notable_gaps(payload, tasks),
     }
 
@@ -685,7 +812,7 @@ def render_index(cfg) -> Path:
             "status": data.get("status", ""),
             "minutes": (data.get("stats") or {}).get("active_minutes", 0),
             "blocks": (data.get("stats") or {}).get("block_count", 0),
-            "acc": len(rep.get("highlights") or rep.get("accomplishments") or []),
+            "acc": len(rep.get("completed") or rep.get("highlights") or rep.get("accomplishments") or []),
             "confidence": rep.get("confidence", ""),
             "revision": data.get("revision", 1),
         })

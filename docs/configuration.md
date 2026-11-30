@@ -117,9 +117,6 @@ ui:
 | `url.redact_secret_params` | `true` | Mask `token`, `session`, `code`, `auth`, `ticket` and similar values; cannot be turned off in shared copies |
 | `share.keep_query` | `false` | Whether the shared copy keeps the query string at all. Off by default: query strings often carry session ids and search terms |
 
-
-History is read with `sqlite3` against a **copy** of the browser's `History` file, opened read-only; nothing is written back and no history entry outside the reported day is kept. The matched URLs land in `data/<day>/urls.jsonl`, follow the same retention as that day, and are removed by `forget`. The image itself never leaves the machine — only the URL of a page you already had open is stored.
-
 ## Retention and cleanup `retention`
 
 | Key | Default | Description |
